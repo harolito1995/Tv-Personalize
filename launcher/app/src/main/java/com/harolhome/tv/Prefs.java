@@ -97,12 +97,36 @@ final class Prefs {
 
     static void setFavourites(Context c, List<String> packages) {
         List<String> clean = reconcileFavourites(packages, null, 0);
-        sp(c).edit().putString(KEY_FAVOURITES, TextUtils.join(",", clean)).apply();
+        sp(c).edit().putString(KEY_FAVOURITES, TextUtils.join(",", clean)).commit();
     }
 
     static boolean isFavourite(Context c, String pkg) {
         String clean = normalizePackage(pkg);
         return !clean.isEmpty() && favourites(c).contains(clean);
+    }
+
+    /** Explicitly removes a package from favourites, reconciles ghosts/excess slots, and commits to disk. */
+    static boolean removeFavourite(Context c, String pkg, Set<String> installed, int dockSize) {
+        List<String> raw = favourites(c);
+        List<String> list = new ArrayList<>(raw);
+        boolean removed = removeFavouriteInList(list, pkg);
+        List<String> cleaned = installed != null ? reconcileFavourites(list, installed, dockSize) : list;
+        if (removed || !cleaned.equals(raw)) {
+            setFavourites(c, cleaned);
+        }
+        return removed;
+    }
+
+    /** Explicitly adds a package to favourites after reconciling against installed apps and dock capacity. */
+    static boolean addFavourite(Context c, String pkg, Set<String> installed, int dockSize) {
+        List<String> raw = favourites(c);
+        List<String> list = installed != null ? reconcileFavourites(raw, installed, dockSize) : new ArrayList<>(raw);
+        boolean pruned = !list.equals(raw);
+        boolean added = addFavouriteInList(list, pkg, dockSize);
+        if (added || pruned) {
+            setFavourites(c, list);
+        }
+        return added;
     }
 
     /** Adds or removes the package; returns false when the dock is already full. */
@@ -166,14 +190,38 @@ final class Prefs {
         return out;
     }
 
+    static boolean removeFavouriteInList(List<String> list, String rawPkg) {
+        if (list == null) return false;
+        String pkg = normalizePackage(rawPkg);
+        if (pkg.isEmpty()) return false;
+        boolean removed = false;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (pkg.equals(normalizePackage(list.get(i)))) {
+                list.remove(i);
+                removed = true;
+            }
+        }
+        return removed;
+    }
+
+    static boolean addFavouriteInList(List<String> list, String rawPkg, int maxSlots) {
+        if (list == null) return false;
+        String pkg = normalizePackage(rawPkg);
+        if (pkg.isEmpty()) return false;
+        for (String existing : list) {
+            if (pkg.equals(normalizePackage(existing))) return true;
+        }
+        if (maxSlots > 0 && list.size() >= maxSlots) return false;
+        list.add(pkg);
+        return true;
+    }
+
     static boolean toggleFavouriteInList(List<String> list, String rawPkg, int maxSlots) {
         if (list == null) return false;
         String pkg = normalizePackage(rawPkg);
         if (pkg.isEmpty()) return false;
-        if (list.remove(pkg)) return true;
-        if (maxSlots > 0 && list.size() >= maxSlots) return false;
-        list.add(pkg);
-        return true;
+        if (removeFavouriteInList(list, pkg)) return true;
+        return addFavouriteInList(list, pkg, maxSlots);
     }
 
     static boolean moveFavouriteInList(List<String> list, String rawPkg, int delta) {

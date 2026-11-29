@@ -145,6 +145,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             if (ri.activityInfo == null) continue;
             String pkg = ri.activityInfo.packageName;
             if (pkg.equals(selfPkg) || (hidden != null && hidden.contains(pkg))) continue;
+            Intent launch = launchIntentForPackage(pm, pkg);
+            if (launch == null || launch.getComponent() == null) continue;
             if (seen.add(pkg)) out.add(ri);
         }
 
@@ -154,6 +156,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             if ((ri.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
             String pkg = ri.activityInfo.packageName;
             if (pkg.equals(selfPkg) || (hidden != null && hidden.contains(pkg))) continue;
+            Intent launch = launchIntentForPackage(pm, pkg);
+            if (launch == null || launch.getComponent() == null) continue;
             if (seen.add(pkg)) out.add(ri);
         }
         return out;
@@ -347,8 +351,12 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         boolean favourite = order.contains(e.pkg);
         addMenuRow(rows, popup, R.drawable.ic_star,
                 ctx.getString(favourite ? R.string.remove_favourite : R.string.add_favourite), () -> {
-                    if (Prefs.toggleFavourite(ctx, e.pkg, dockSize, installed)) {
-                        int nowCount = Prefs.syncFavourites(ctx, installed, dockSize).size();
+                    Set<String> freshInstalled = installedLaunchablePackages(ctx);
+                    boolean ok = favourite
+                            ? Prefs.removeFavourite(ctx, e.pkg, freshInstalled, dockSize)
+                            : Prefs.addFavourite(ctx, e.pkg, freshInstalled, dockSize);
+                    if (ok) {
+                        int nowCount = Prefs.syncFavourites(ctx, freshInstalled, dockSize).size();
                         Toast.makeText(ctx,
                                 ctx.getString(favourite ? R.string.favourite_removed : R.string.favourite_added,
                                         nowCount, dockSize),

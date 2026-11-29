@@ -95,4 +95,31 @@ public class PrefsFavouritesTest {
         assertTrue(Prefs.moveFavouriteInList(list, "com.a", 1));
         assertEquals(Arrays.asList("com.b", "com.c", "com.a"), list);
     }
+
+    @Test
+    public void testExplicitRemoveAndAddNeverLeaveStaleSlots() {
+        List<String> list = new ArrayList<>(Arrays.asList(
+                "com.a", "com.b", "com.c", "com.d",
+                "com.e", "com.f", "com.g", "com.h/.MainActivity", "com.h"
+        ));
+
+        // Explicit remove strips all variants of com.h (even duplicates / activity-qualified)
+        assertTrue(Prefs.removeFavouriteInList(list, "com.h"));
+        assertEquals(7, list.size());
+        assertFalse(list.contains("com.h"));
+        assertFalse(list.contains("com.h/.MainActivity"));
+
+        // Removing again is a safe no-op (never accidentally re-adds)
+        assertFalse(Prefs.removeFavouriteInList(list, "com.h"));
+        assertEquals(7, list.size());
+
+        // Explicit add succeeds immediately into the freed 8th slot
+        assertTrue(Prefs.addFavouriteInList(list, "com.newapp", 8));
+        assertEquals(8, list.size());
+        assertTrue(list.contains("com.newapp"));
+
+        // Adding a 9th app when truly 8/8 full is rejected cleanly
+        assertFalse(Prefs.addFavouriteInList(list, "com.ninth", 8));
+        assertEquals(8, list.size());
+    }
 }

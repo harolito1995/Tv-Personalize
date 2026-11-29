@@ -321,7 +321,8 @@ final class DockBar {
                     callbacks::onAddFavouriteRequested);
         }
         addRow(rows, popup, R.drawable.ic_star, act.getString(R.string.remove_favourite), () -> {
-            Prefs.toggleFavourite(act, it.pkg, APP_SLOTS, installed);
+            Set<String> freshInstalled = AppAdapter.installedLaunchablePackages(act);
+            Prefs.removeFavourite(act, it.pkg, freshInstalled, APP_SLOTS);
             reload();
             Toast.makeText(act, act.getString(R.string.favourite_removed, size(), APP_SLOTS),
                     Toast.LENGTH_SHORT).show();
